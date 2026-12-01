@@ -21,6 +21,7 @@ import { SyncControl } from './services/sync-control.js';
 import { createTeamNotifier } from './services/team-notifier.js';
 import { createAlerts } from './services/alerts.js';
 import { HealthTracker, trackCalls } from './services/health-tracker.js';
+import { SESSION_CHECK_EVERY_MS, SessionWatch } from './services/session-watch.js';
 import { WasenderClient } from './services/wasender-client.js';
 import { WooCommerceClient } from './services/woocommerce-client.js';
 import { WordPressClient } from './services/wordpress-client.js';
@@ -127,6 +128,10 @@ wasenderClient.onBacklog = ({ waiting, waitMs }) => {
   });
 };
 setInterval(() => wasenderClient.checkQueueAge(), 60 * 1000).unref();
+// The WhatsApp session itself: asked every 5 minutes; a disconnect is sent by email (WhatsApp cannot carry it).
+const sessionWatch = new SessionWatch({ wasenderClient, alert: alerts.alert, logger });
+setTimeout(() => sessionWatch.check(), 30 * 1000).unref();
+setInterval(() => sessionWatch.check(), SESSION_CHECK_EVERY_MS).unref();
 const notifyTeam = createTeamNotifier({ wasenderClient, phones: config.messages.internalNotifyPhones, alerts, logger });
 
 const confirmationService = new ConfirmationService({

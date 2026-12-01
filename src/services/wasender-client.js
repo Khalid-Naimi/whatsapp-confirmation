@@ -59,6 +59,23 @@ export class WasenderClient {
     return this.enqueue(() => this.sendMessageWithRetries({ to, poll: { question, options, multiSelect: false } }), 'normal');
   }
 
+  // The WhatsApp session state as Wasender reports it ('connected', 'disconnected', 'need_scan', ...), lower case.
+  // Not queued and not rate limited (a read, not a send). Throws on no answer / a refused call; '' when the reply has no status.
+  async getSessionStatus() {
+    const reply = await httpRequest({
+      method: 'GET',
+      url: `${this.baseUrl}/status`,
+      headers: { Authorization: `Bearer ${this.apiToken}` },
+      timeoutMs: this.timeoutMs,
+      retry: 'none',
+      fetchImpl: this.fetch,
+      secrets: [this.apiToken],
+      label: 'Wasender status'
+    });
+    const raw = reply.data?.status ?? reply.data?.data?.status;
+    return typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  }
+
   // How many sends wait and how long the oldest has waited (numbers only; shown on the readiness page).
   queueStats() {
     const heads = [this.lanes.normal[0], this.lanes.low[0]].filter(Boolean);

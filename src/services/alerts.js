@@ -5,6 +5,7 @@ import { maskPhone } from '../utils/format.js';
 //  - the same key is sent at most once per window (default 6 hours, per-call override); no key = never deduplicated;
 //  - goes to every INTERNAL_NOTIFY_PHONES number over WhatsApp; only routine 'info' notices use Wasender's low lane
 //    (they wait for customer messages, at most 60 s); 'warn', 'alert' and 'critical' go in the normal lane;
+//  - emailOnly: true skips WhatsApp (used when WhatsApp itself is the thing that is down);
 //  - when no phone got it (Wasender down or disconnected) it falls back to one email through MailService;
 //  - never throws.
 // The window is remembered in memory and in the local JSON store (db.alerts). That file is wiped on a Render restart,
@@ -44,10 +45,10 @@ export function createAlerts({ wasenderClient, phones = [], mailService = null, 
     }
   }
 
-  async function deliver(text, level) {
+  async function deliver(text, level, emailOnly = false) {
     const priority = level === 'info' ? 'low' : 'normal';
     let sent = 0;
-    for (const phone of phones) {
+    for (const phone of emailOnly ? [] : phones) {
       try {
         await wasenderClient.sendMessage({ to: phone, message: text, priority });
         sent += 1;
@@ -61,7 +62,7 @@ export function createAlerts({ wasenderClient, phones = [], mailService = null, 
     if (mailService && mailTo) {
       try {
         await mailService.send({ to: mailTo, subject: 'Rhymat: alerte serveur', text });
-        log('warn', 'alert_sent_by_email', { reason: phones.length ? 'whatsapp_failed' : 'no_phones' }, { logger });
+        log('warn', 'alert_sent_by_email', { reason: emailOnly ? 'email_only' : (phones.length ? 'whatsapp_failed' : 'no_phones') }, { logger });
         return { delivered: true, sent: 0, via: 'email' };
       } catch (error) {
         log('warn', 'alert_email_failed', { reason: String(error?.message || error).slice(0, 160) }, { logger });
@@ -70,7 +71,7 @@ export function createAlerts({ wasenderClient, phones = [], mailService = null, 
     return { delivered: false, sent: 0, via: 'none' };
   }
 
-  async function alert({ key = '', text, level = 'warn', windowMs = defaultWindowMs } = {}) {
+  async function alert({ key = '', text, level = 'warn', windowMs = defaultWindowMs, emailOnly = false } = {}) {
     const at = now();
     if (key) {
       const previous = lastSent.get(key);
@@ -81,7 +82,7 @@ export function createAlerts({ wasenderClient, phones = [], mailService = null, 
       // Claimed before sending, so two alerts with the same key at the same moment send once.
       lastSent.set(key, at);
     }
-    const outcome = await deliver(String(text ?? ''), level);
+    const outcome = await deliver(String(text ?? ''), level, emailOnly);
     if (key) {
       if (outcome.delivered) {
         remember(key, at);
