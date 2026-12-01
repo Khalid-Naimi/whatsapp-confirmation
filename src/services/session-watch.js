@@ -1,6 +1,7 @@
 // Asks Wasender every few minutes whether the WhatsApp session is still connected, and tells the team when it is not.
-//  - a definite answer other than 'connected' (disconnected, need_scan, logged_out...) -> one alert by email only
-//    (WhatsApp is the thing that is down), repeated every 6 hours while it lasts;
+//  - an answer other than 'connected' (disconnected, need_scan, logged_out...) twice in a row (a short 'connecting'
+//    after a restart is not an alarm) -> one alert by email only (WhatsApp is the thing that is down), repeated every
+//    6 hours while it lasts;
 //  - no answer / refused call (Wasender unreachable, wrong token) -> alert only after 3 checks in a row, so one dropped
 //    request is not an alarm;
 //  - back to 'connected' after an alert -> one WhatsApp notice.
@@ -15,6 +16,7 @@ export class SessionWatch {
     this.logger = logger;
     this.unknownBeforeAlert = unknownBeforeAlert;
     this.unknownInARow = 0;
+    this.downInARow = 0;
     this.alerted = false;
     this.running = false;
   }
@@ -35,6 +37,11 @@ export class SessionWatch {
         return await this.onUnknown(new Error('no status in the reply'));
       }
       this.unknownInARow = 0;
+      if (status !== 'connected') {
+        this.downInARow += 1;
+      } else {
+        this.downInARow = 0;
+      }
       if (status === 'connected') {
         return await this.onConnected();
       }
@@ -56,7 +63,10 @@ export class SessionWatch {
   }
 
   async onDown(status) {
-    this.logger.warn(`[session-watch] WhatsApp session is not connected: status=${String(status).slice(0, 40)}`);
+    this.logger.warn(`[session-watch] WhatsApp session is not connected: status=${String(status).slice(0, 40)} (${this.downInARow} in a row)`);
+    if (this.downInARow < 2) {
+      return { status, alerted: false };
+    }
     const outcome = await this.alert({
       key: 'wasender-session-down',
       level: 'critical',
@@ -65,6 +75,9 @@ export class SessionWatch {
     });
     if (outcome?.delivered || outcome?.deduped) {
       this.alerted = true;
+    }
+    if (!outcome?.delivered && !outcome?.deduped) {
+      this.logger.error('[session-watch] WhatsApp is disconnected and the alert email could not be sent (SMTP_HOST / SMTP_USER / SMTP_PASS missing or wrong?)');
     }
     return { status, alerted: Boolean(outcome?.delivered) };
   }
