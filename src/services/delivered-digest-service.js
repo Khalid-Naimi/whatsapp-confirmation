@@ -1,6 +1,7 @@
 // One message a day to the team: how many parcels HighDelivery delivered today. Nothing is sent when none were.
 // It runs with the hourly task, only in the `hour` hour (shop time): the alert memory is lost on a restart, so a
-// later hour could send it twice.
+// later hour could send it twice. `hour` is the last hourly run of the day (23): at 21 the parcels delivered
+// between 21:00 and midnight were never counted (seen on 2026-11-26 and 2026-11-28).
 import { foldHdStatus } from '../utils/hd-status.js';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -13,7 +14,7 @@ function localParts(date, timeZone) {
 }
 
 export class DeliveredDigestService {
-  constructor({ hdClient, alert, hour = 21, timeZone = 'Africa/Casablanca', logger = console, now = () => new Date() }) {
+  constructor({ hdClient, alert, hour = 23, timeZone = 'Africa/Casablanca', logger = console, now = () => new Date() }) {
     this.hdClient = hdClient;
     this.alert = alert;
     this.hour = hour;

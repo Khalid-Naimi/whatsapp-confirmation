@@ -196,29 +196,30 @@ function digest({ parcels, at }) {
   return { instance, alerts };
 }
 
-test('the evening count: only parcels delivered today, nothing before 21:00 or when there are none', async () => {
+test('the evening count: only parcels delivered today, nothing before 23:00 or when there are none', async () => {
   const parcels = [
     { status: 'delivered', delivered_at: '2026-11-25T09:00:00Z' },
     { status: 'delivered', delivered_at: '2026-11-25T15:00:00Z' },
+    { status: 'delivered', delivered_at: '2026-11-25T21:30:00Z' },
     { status: 'delivered', delivered_at: '2026-11-24T15:00:00Z' },
     { status: 'in_transit', delivered_at: null },
     { status: 'delivered' }
   ];
   // Morocco is one hour ahead of UTC.
-  const evening = digest({ parcels, at: '2026-11-25T20:05:00Z' });
-  assert.equal((await evening.instance.run()).count, 2);
-  assert.equal(evening.alerts[0].text, "Rhymat: 2 commandes livrees aujourd'hui.");
+  const evening = digest({ parcels, at: '2026-11-25T22:05:00Z' });
+  assert.equal((await evening.instance.run()).count, 3);
+  assert.equal(evening.alerts[0].text, "Rhymat: 3 commandes livrees aujourd'hui.");
   assert.equal(evening.alerts[0].key, 'delivered:2026-11-25');
 
-  const later = digest({ parcels, at: '2026-11-25T21:05:00Z' });
+  const later = digest({ parcels, at: '2026-11-25T23:05:00Z' });
   await later.instance.run();
   assert.equal(later.alerts.length, 0);
 
-  const early = digest({ parcels, at: '2026-11-25T18:00:00Z' });
+  const early = digest({ parcels, at: '2026-11-25T20:05:00Z' });
   await early.instance.run();
   assert.equal(early.alerts.length, 0);
 
-  const none = digest({ parcels: [parcels[2]], at: '2026-11-25T20:05:00Z' });
+  const none = digest({ parcels: [parcels[3]], at: '2026-11-25T22:05:00Z' });
   assert.equal((await none.instance.run()).count, 0);
   assert.equal(none.alerts.length, 0);
 });
